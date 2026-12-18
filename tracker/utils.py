@@ -3,7 +3,7 @@ from io import BytesIO
 from django.core.files.base import ContentFile
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-MAX_IMAGE_SIZE = 10 * 1024 * 1024  # 10 МБ
+MAX_IMAGE_SIZE = 10 * 1024 * 1024  
 MAX_DIMENSION = 1600
 JPEG_QUALITY = 80
 
