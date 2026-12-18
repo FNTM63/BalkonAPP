@@ -1,0 +1,81 @@
+from django.db import models
+from django.contrib.auth.models import User
+from django.utils import timezone
+
+
+class Project(models.Model):
+    STATUS_CHOICES = [
+        ('in_progress', 'В работе'),
+        ('revision', 'На доработке'),
+        ('review', 'На проверке'),
+        ('completed', 'Завершен'),
+    ]
+
+    address = models.CharField('Адрес объекта', max_length=255)
+    status = models.CharField('Статус', max_length=20, choices=STATUS_CHOICES, default='in_progress')
+    start_date = models.DateField('Дата начала', default=timezone.now)
+
+    foreman = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='foreman_projects', verbose_name='Прораб')
+    installers = models.ManyToManyField(User, blank=True, related_name='installer_projects', verbose_name='Монтажники')
+    customer = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='customer_projects', verbose_name='Заказчик')
+    supplier = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='supplier_projects', verbose_name='Снабженец')
+
+    def __str__(self):
+        return self.address
+
+    class Meta:
+        verbose_name = 'Проект'
+        verbose_name_plural = 'Проекты'
+
+
+class Material(models.Model):
+    name = models.CharField('Название материала', max_length=200)
+    unit = models.CharField('Ед. изм.', max_length=20, default='шт.')
+
+    def __str__(self):
+        return f"{self.name} ({self.unit})"
+
+    class Meta:
+        verbose_name = 'Материал'
+        verbose_name_plural = 'Материалы'
+
+
+class WorkLog(models.Model):
+    ACTION_CHOICES = [
+        ('installation', 'Монтажные работы'),
+        ('delivery', 'Доставка материалов'),
+        ('inspection', 'Приемка этапа (Прораб)'),
+        ('defect', 'Замечание/Доработка (Прораб)'),
+    ]
+
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name='logs', verbose_name='Проект')
+    user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, verbose_name='Автор')
+    action_type = models.CharField('Тип работ', max_length=20, choices=ACTION_CHOICES)
+    description = models.TextField('Описание')
+    created_at = models.DateTimeField('Дата и время', default=timezone.now, blank=True)
+
+    def __str__(self):
+        return f"{self.project.address} — {self.get_action_type_display()}"
+
+    class Meta:
+        verbose_name = 'Запись журнала'
+        verbose_name_plural = 'Записи журнала'
+
+
+class WorkLogPhoto(models.Model):
+    log = models.ForeignKey(WorkLog, on_delete=models.CASCADE, related_name='photos', verbose_name='Запись')
+    image = models.ImageField('Фотография', upload_to='work_logs/')
+
+    class Meta:
+        verbose_name = 'Фотография'
+        verbose_name_plural = 'Фотографии'
+
+
+class WorkLogMaterial(models.Model):
+    log = models.ForeignKey(WorkLog, on_delete=models.CASCADE, related_name='materials', verbose_name='Запись')
+    material = models.ForeignKey(Material, on_delete=models.CASCADE, verbose_name='Материал')
+    quantity = models.DecimalField('Количество', max_digits=10, decimal_places=2)
+
+    class Meta:
+        verbose_name = 'Использованный материал'
+        verbose_name_plural = 'Использованные материалы'

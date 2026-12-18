@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Добавить отчет | BalkonAPP</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        .bg-brand { background-color: #fcc300; }
+    </style>
+</head>
+<body class="bg-light">
+
+<nav class="navbar mb-4 shadow-sm bg-brand">
+    <div class="container">
+        <a href="{% url 'project_detail' project.pk %}" class="navbar-brand mb-0 h1 text-dark fw-bold">← Назад в журнал</a>
+    </div>
+</nav>
+
+<div class="container">
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card shadow-sm border-0 mb-5">
+                <div class="card-body">
+                    <h4 class="card-title mb-4 fw-bold">Новая запись: {{ project.address }}</h4>
+
+                    <form method="POST" enctype="multipart/form-data">
+                        {% csrf_token %}
+
+                        {% if form.action_type.is_hidden %}
+                            {{ form.action_type }}
+                        {% else %}
+                            <div class="mb-3">
+                                <label class="form-label"><strong>Тип работ:</strong></label>
+                                {{ form.action_type }}
+                            </div>
+                        {% endif %}
+
+                        <div class="mb-3">
+                            <label class="form-label"><strong>Описание:</strong></label>
+                            {{ form.description }}
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label"><strong>Прикрепить фото (можно несколько):</strong></label>
+                            <input type="file" name="images" class="form-control" multiple>
+                        </div>
+
+                        <div class="mb-3 p-3 bg-warning bg-opacity-10 border border-warning rounded d-none">
+                            <label class="form-label text-dark"><strong>Дата и время записи (задним числом):</strong></label>
+                            {{ form.created_at }}
+                            <small class="text-muted d-block mt-1">Временно: для корректного заполнения истории отчетов.</small>
+                        </div>
+
+                        <div class="mb-4 p-3 border rounded bg-white shadow-sm">
+                            <label class="form-label mb-2"><strong>Материалы (опционально):</strong></label>
+
+                            {{ formset.management_form }}
+
+                            {% for m_form in formset %}
+                                <div class="row mb-2">
+                                    <div class="col-8">
+                                        {{ m_form.material }}
+                                    </div>
+                                    <div class="col-4">
+                                        {{ m_form.quantity }}
+                                    </div>
+                                </div>
+                            {% endfor %}
+                            <small class="text-muted d-block mt-2">Оставьте пустые поля, если материалы не использовались.</small>
+                        </div>
+
+                        <button type="submit" class="btn btn-dark w-100 mt-2 fw-bold">Сохранить запись</button>
+                    </form>
+
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+</body>
+</html>

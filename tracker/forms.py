@@ -1,0 +1,55 @@
+from django import forms
+from django.forms import inlineformset_factory
+from django.utils import timezone
+from .models import WorkLog, WorkLogMaterial
+
+MaterialFormSet = inlineformset_factory(
+    WorkLog,
+    WorkLogMaterial,
+    fields=['material', 'quantity'],
+    extra=3,
+    can_delete=False,
+    widgets={
+        'material': forms.Select(attrs={'class': 'form-select form-select-sm'}),
+        'quantity': forms.NumberInput(attrs={'class': 'form-control form-control-sm', 'placeholder': 'Кол-во', 'step': '0.01'}),
+    }
+)
+
+
+class WorkLogForm(forms.ModelForm):
+    class Meta:
+        model = WorkLog
+        fields = ['action_type', 'description', 'created_at']
+        widgets = {
+            'action_type': forms.Select(attrs={'class': 'form-select'}),
+            'description': forms.Textarea(attrs={'class': 'form-control', 'rows': 4}),
+            'created_at': forms.DateTimeInput(
+                attrs={'class': 'form-control', 'type': 'datetime-local'},
+                format='%Y-%m-%dT%H:%M'
+            ),
+        }
+
+    def __init__(self, *args, **kwargs):
+        user = kwargs.pop('user', None)
+        super().__init__(*args, **kwargs)
+        self.fields['created_at'].required = False
+
+        if user:
+            if user.groups.filter(name='Монтажники').exists():
+                self.fields['action_type'].choices = [('installation', 'Монтажные работы')]
+                self.fields['action_type'].initial = 'installation'
+                self.fields['action_type'].widget = forms.HiddenInput()
+
+            elif user.groups.filter(name='Снабженцы').exists():
+                self.fields['action_type'].choices = [('delivery', 'Доставка материалов')]
+                self.fields['action_type'].initial = 'delivery'
+                self.fields['action_type'].widget = forms.HiddenInput()
+
+            elif user.groups.filter(name='Прорабы').exists():
+                self.fields['action_type'].choices = [
+                    ('inspection', 'Приемка этапа (Прораб)'),
+                    ('defect', 'Замечание/Доработка (Прораб)'),
+                ]
+
+    def clean_created_at(self):
+        return self.cleaned_data.get('created_at') or timezone.now()
