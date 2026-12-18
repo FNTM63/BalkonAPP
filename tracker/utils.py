@@ -14,7 +14,6 @@ def process_uploaded_image(uploaded_file):
 
     try:
         img = Image.open(uploaded_file)
-        # Применяем ориентацию из EXIF до того, как метаданные будут удалены
         img = ImageOps.exif_transpose(img)
     except (UnidentifiedImageError, OSError):
         raise ValueError(f'Файл «{uploaded_file.name}» не является корректным изображением.')
@@ -31,7 +30,6 @@ def process_uploaded_image(uploaded_file):
     img.thumbnail((MAX_DIMENSION, MAX_DIMENSION), Image.Resampling.LANCZOS)
 
     buffer = BytesIO()
-    # Сохранение без параметра exif= гарантированно очищает все метаданные (GPS, камера и т.д.)
     img.save(buffer, format='JPEG', quality=JPEG_QUALITY, optimize=True)
 
     safe_name = f'{uuid.uuid4().hex}.jpg'
