@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320">
+  <g fill="none" stroke="#ffe7c2" stroke-linecap="square" stroke-linejoin="miter">
+    
+    <path d="M160 0 V320 M0 160 H320" stroke-opacity="0.07" stroke-width="1" />
+    <path d="M154 224 H166 M160 218 V230" stroke-opacity="0.22" stroke-width="1.2" />
+    <path d="M282 40 H294 M288 34 V46" stroke-opacity="0.22" stroke-width="1.2" />
+
+    
+    <path d="M0 34 L34 0 M286 0 L320 34 M320 286 L286 320 M34 320 L0 286" stroke-opacity="0.20" stroke-width="1.5" />
+
+    
+    <rect x="46" y="42" width="84" height="84" stroke-opacity="0.22" stroke-width="1.6" />
+    <rect x="59" y="55" width="58" height="58" stroke-opacity="0.12" stroke-width="1.1" />
+
+    
+    <polygon points="164,18 190,62 138,62" stroke-opacity="0.18" stroke-width="1.4" />
+
+    
+    <polygon points="242,64 282,87 282,133 242,156 202,133 202,87" stroke-opacity="0.22" stroke-width="1.6" />
+
+    
+    <line x1="130" y1="84" x2="202" y2="133" stroke-opacity="0.16" stroke-width="1.1" stroke-dasharray="5 5" />
+
+    
+    <polygon points="44,274 134,274 44,184" stroke-opacity="0.22" stroke-width="1.6" />
+
+    
+    <polygon points="232,194 270,232 232,270 194,232" stroke-opacity="0.23" stroke-width="1.6" />
+    <circle cx="232" cy="232" r="5" stroke-opacity="0.25" stroke-width="1.4" />
+
+    
+    <circle cx="158" cy="176" r="11" stroke-opacity="0.18" stroke-width="1.3" />
+    <circle cx="98" cy="166" r="4" stroke-opacity="0.22" stroke-width="1.2" />
+    <circle cx="290" cy="192" r="5" stroke-opacity="0.20" stroke-width="1.2" />
+
+    
+    <line x1="108" y1="226" x2="146" y2="188" stroke-opacity="0.14" stroke-width="1.2" />
+  </g>
+</svg>
