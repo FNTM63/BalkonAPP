@@ -24,6 +24,15 @@
 </nav>
 
 <div class="container pb-5">
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} alert-dismissible fade show shadow-sm border-0 mb-3" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Закрыть"></button>
+            </div>
+        {% endfor %}
+    {% endif %}
+
     <div class="card shadow-sm border-0 mb-4">
         <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div>
@@ -38,10 +47,19 @@
 
     {% if logs %}
         {% for log in logs %}
-            <div class="card shadow-sm border-0 mb-3">
+            <div class="card shadow-sm border-0 mb-3" id="log-{{ log.pk }}">
                 <div class="card-body">
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <span class="badge bg-warning text-dark">{{ log.get_action_type_display }}</span>
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <span class="badge bg-warning text-dark">{{ log.get_action_type_display }}</span>
+                            {% if log.review_status == 'accepted' %}
+                                <span class="badge bg-success">Сдано</span>
+                            {% elif log.review_status == 'rejected' %}
+                                <span class="badge bg-danger">Не сдано</span>
+                            {% elif log.action_type == 'installation' or log.action_type == 'delivery' %}
+                                <span class="badge bg-secondary">На проверке</span>
+                            {% endif %}
+                        </div>
                         <small class="text-muted">
                             {{ log.created_at|date:"d.m.Y H:i" }}
                             {% if log.user %} · {{ log.user.username }}{% endif %}
@@ -61,7 +79,7 @@
                     {% endif %}
 
                     {% if log.materials.all %}
-                        <div class="bg-light rounded p-2 border">
+                        <div class="bg-light rounded p-2 border mb-3">
                             <small class="fw-bold d-block mb-1">Использованные материалы:</small>
                             <ul class="mb-0 small">
                                 {% for item in log.materials.all %}
@@ -70,15 +88,126 @@
                             </ul>
                         </div>
                     {% endif %}
+
+                    {% if log.review_note or log.reviewed_by %}
+                        <div class="rounded p-2 px-3 mb-2 border-start border-3 {% if log.review_status == 'accepted' %}bg-success bg-opacity-10 border-success{% elif log.review_status == 'rejected' %}bg-danger bg-opacity-10 border-danger{% else %}bg-light border-secondary{% endif %}">
+                            {% if log.review_note %}
+                                <small class="fw-bold d-block mb-1">Примечание прораба:</small>
+                                <div class="small mb-1">{{ log.review_note|linebreaksbr }}</div>
+                            {% endif %}
+                            {% if log.reviewed_by %}
+                                <small class="text-muted">
+                                    Проверил: {{ log.reviewed_by.username }}{% if log.reviewed_at %} · {{ log.reviewed_at|date:"d.m.Y H:i" }}{% endif %}
+                                </small>
+                            {% endif %}
+                        </div>
+                    {% endif %}
+
+                    {% if can_review_log %}
+                        <div class="d-flex justify-content-end mt-2">
+                            <button
+                                type="button"
+                                class="btn btn-outline-dark btn-sm review-log-btn"
+                                data-bs-toggle="modal"
+                                data-bs-target="#reviewModal"
+                                data-action="{% url 'review_log' project.pk log.pk %}"
+                                data-title="{{ log.get_action_type_display }} · {{ log.created_at|date:'d.m.Y H:i' }}"
+                                data-status="{{ log.review_status }}"
+                                data-note="{{ log.review_note }}"
+                            >
+                                {% if log.review_status != 'pending' or log.review_note %}
+                                    Изменить проверку
+                                {% else %}
+                                    Проверить этап
+                                {% endif %}
+                            </button>
+                        </div>
+                    {% endif %}
                 </div>
             </div>
         {% endfor %}
-{% else %}
-    <div class="alert alert-secondary border-0 shadow-sm">
-        Записей в журнале пока нет.{% if can_add_log %} Нажмите «+ Добавить запись», чтобы внести первый отчет.{% endif %}
+    {% else %}
+        <div class="alert alert-secondary border-0 shadow-sm">
+            Записей в журнале пока нет.{% if can_add_log %} Нажмите «+ Добавить запись», чтобы внести первый отчет.{% endif %}
+        </div>
+    {% endif %}
+</div>
+
+{% if can_review_log %}
+    <div class="modal fade" id="reviewModal" tabindex="-1" aria-labelledby="reviewModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <form method="POST" id="reviewForm" action="">
+                    {% csrf_token %}
+                    <div class="modal-header bg-brand">
+                        <div>
+                            <h5 class="modal-title fw-bold text-dark mb-0" id="reviewModalLabel">Проверка этапа</h5>
+                            <small class="text-dark" id="reviewLogSubtitle"></small>
+                        </div>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label fw-bold d-block">Статус этапа:</label>
+                            <div class="d-flex flex-wrap gap-2">
+                                <input type="radio" class="btn-check" name="review_status" id="status-accepted" value="accepted" autocomplete="off">
+                                <label class="btn btn-outline-success btn-sm fw-bold" for="status-accepted">Сдано</label>
+
+                                <input type="radio" class="btn-check" name="review_status" id="status-rejected" value="rejected" autocomplete="off">
+                                <label class="btn btn-outline-danger btn-sm fw-bold" for="status-rejected">Не сдано</label>
+
+                                <input type="radio" class="btn-check" name="review_status" id="status-pending" value="pending" autocomplete="off">
+                                <label class="btn btn-outline-secondary btn-sm" for="status-pending">На проверке</label>
+                            </div>
+                        </div>
+
+                        <div class="mb-1">
+                            <label class="form-label fw-bold" for="reviewNoteInput">Примечание:</label>
+                            <textarea
+                                class="form-control"
+                                name="review_note"
+                                id="reviewNoteInput"
+                                rows="4"
+                                placeholder="Опишите замечания или комментарий к приёмке этапа..."
+                            ></textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Отмена</button>
+                        <button type="submit" class="btn btn-dark btn-sm fw-bold">Сохранить</button>
+                    </div>
+                </form>
+            </div>
+        </div>
     </div>
 {% endif %}
-</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+{% if can_review_log %}
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const reviewModal = document.getElementById('reviewModal');
+        if (!reviewModal) return;
+
+        const reviewForm = document.getElementById('reviewForm');
+        const subtitleEl = document.getElementById('reviewLogSubtitle');
+        const noteInput = document.getElementById('reviewNoteInput');
+
+        reviewModal.addEventListener('show.bs.modal', (event) => {
+            const btn = event.relatedTarget;
+            if (!btn) return;
+
+            reviewForm.action = btn.dataset.action || '';
+            subtitleEl.textContent = btn.dataset.title || '';
+            noteInput.value = btn.dataset.note || '';
+
+            const status = btn.dataset.status || 'pending';
+            const radio = reviewModal.querySelector(`input[name="review_status"][value="${status}"]`);
+            if (radio) radio.checked = true;
+        });
+    });
+</script>
+{% endif %}
 
 </body>
 </html>

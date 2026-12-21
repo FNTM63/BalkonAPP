@@ -74,3 +74,15 @@ class WorkLogForm(forms.ModelForm):
 
     def clean_created_at(self):
         return self.cleaned_data.get('created_at') or timezone.now()
+
+class WorkLogReviewForm(forms.ModelForm):
+    class Meta:
+        model = WorkLog
+        fields = ['review_status', 'review_note']
+        widgets = {
+            'review_note': forms.Textarea(attrs={
+                'class': 'form-control',
+                'rows': 3,
+                'placeholder': 'Комментарий по этапу или замечания...',
+            }),
+        }

@@ -55,6 +55,28 @@ class WorkLog(models.Model):
     action_type = models.CharField('Тип работ', max_length=20, choices=ACTION_CHOICES)
     description = models.TextField('Описание')
     created_at = models.DateTimeField('Дата и время', default=timezone.now, blank=True)
+   
+    REVIEW_STATUS_CHOICES = [
+        ('pending', 'На проверке'),
+        ('accepted', 'Сдано'),
+        ('rejected', 'Не сдано'),
+    ]
+    review_status = models.CharField(
+        'Статус этапа',
+        max_length=20,
+        choices=REVIEW_STATUS_CHOICES,
+        default='pending',
+    )
+    review_note = models.TextField('Примечание прораба', blank=True, default='')
+    reviewed_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='reviewed_logs',
+        verbose_name='Проверил',
+    )
+    reviewed_at = models.DateTimeField('Дата проверки', null=True, blank=True)
 
     def __str__(self):
         return f"{self.project.address} — {self.get_action_type_display()}"

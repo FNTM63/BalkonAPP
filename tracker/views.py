@@ -1,11 +1,15 @@
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Case, IntegerField, Value, When
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.http import require_POST
 
-from .forms import MaterialFormSet, WorkLogForm
-from .models import Project, WorkLogPhoto
+from .forms import MaterialFormSet, WorkLogForm, WorkLogReviewForm
+from .models import Project, WorkLog, WorkLogPhoto
 from .utils import process_uploaded_image
 
 
@@ -27,6 +31,10 @@ def _can_add_log(user):
     return user.is_superuser or user.groups.filter(
         name__in=['Прорабы', 'Монтажники', 'Снабженцы']
     ).exists()
+
+
+def _can_review_log(user):
+    return user.is_superuser or user.groups.filter(name='Прорабы').exists()
 
 
 @login_required
@@ -51,12 +59,48 @@ def dashboard(request):
 @login_required
 def project_detail(request, pk):
     project = get_object_or_404(_get_user_projects(request.user), pk=pk)
-    logs = project.logs.prefetch_related('photos', 'materials__material').order_by('-created_at')
+    logs = (
+        project.logs
+        .select_related('user', 'reviewed_by')
+        .prefetch_related('photos', 'materials__material')
+        .order_by('-created_at')
+    )
     return render(request, 'tracker/project_detail.html', {
         'project': project,
         'logs': logs,
         'can_add_log': _can_add_log(request.user),
+        'can_review_log': _can_review_log(request.user),
     })
+
+
+@login_required
+@require_POST
+def review_log(request, pk, log_pk):
+    project = get_object_or_404(_get_user_projects(request.user), pk=pk)
+
+    if not _can_review_log(request.user):
+        raise PermissionDenied
+
+    log = get_object_or_404(WorkLog, pk=log_pk, project=project)
+    form = WorkLogReviewForm(request.POST, instance=log)
+
+    if form.is_valid():
+        updated_log = form.save(commit=False)
+        updated_log.review_note = (updated_log.review_note or '').strip()
+
+        if updated_log.review_status == 'pending' and not updated_log.review_note:
+            updated_log.reviewed_by = None
+            updated_log.reviewed_at = None
+        else:
+            updated_log.reviewed_by = request.user
+            updated_log.reviewed_at = timezone.now()
+
+        updated_log.save()
+        messages.success(request, 'Статус этапа и примечание сохранены.')
+    else:
+        messages.error(request, 'Не удалось сохранить проверку. Проверьте выбранный статус.')
+
+    return redirect(f"{reverse('project_detail', kwargs={'pk': project.pk})}#log-{log.pk}")
 
 
 @login_required
