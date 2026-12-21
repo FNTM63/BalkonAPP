@@ -29,7 +29,7 @@ def _get_user_projects(user):
 
 def _can_add_log(user):
     return user.is_superuser or user.groups.filter(
-        name__in=['Прорабы', 'Монтажники', 'Снабженцы']
+        name__in=['Монтажники', 'Снабженцы']
     ).exists()
 
 
