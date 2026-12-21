@@ -1,6 +1,8 @@
 from django.db import models
 from django.contrib.auth.models import User
 from django.utils import timezone
+from decimal import Decimal
+from django.core.validators import FileExtensionValidator, MinValueValidator
 
 
 class Project(models.Model):
@@ -64,7 +66,13 @@ class WorkLog(models.Model):
 
 class WorkLogPhoto(models.Model):
     log = models.ForeignKey(WorkLog, on_delete=models.CASCADE, related_name='photos', verbose_name='Запись')
-    image = models.ImageField('Фотография', upload_to='work_logs/')
+    image = models.ImageField(
+        'Фотография',
+        upload_to='work_logs/',
+        validators=[
+                FileExtensionValidator(allowed_extensions=['jpg', 'jpeg', 'png', 'webp'])
+        ],
+)
 
     class Meta:
         verbose_name = 'Фотография'
@@ -74,8 +82,12 @@ class WorkLogPhoto(models.Model):
 class WorkLogMaterial(models.Model):
     log = models.ForeignKey(WorkLog, on_delete=models.CASCADE, related_name='materials', verbose_name='Запись')
     material = models.ForeignKey(Material, on_delete=models.CASCADE, verbose_name='Материал')
-    quantity = models.DecimalField('Количество', max_digits=10, decimal_places=2)
-
+    quantity = models.DecimalField(
+        'Количество',
+        max_digits=10,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal('0.01'))],
+)
     class Meta:
         verbose_name = 'Использованный материал'
         verbose_name_plural = 'Использованные материалы'

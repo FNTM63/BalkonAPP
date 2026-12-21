@@ -1,24 +1,37 @@
-from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
-from django.db.models import Case, When, Value, IntegerField
-from .models import Project, WorkLog, WorkLogPhoto
-from .forms import WorkLogForm, MaterialFormSet
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.db.models import Case, IntegerField, Value, When
+from django.shortcuts import get_object_or_404, redirect, render
+
+from .forms import MaterialFormSet, WorkLogForm
+from .models import Project, WorkLogPhoto
+from .utils import process_uploaded_image
+
+
+def _get_user_projects(user):
+    if user.is_superuser:
+        return Project.objects.all()
+    if user.groups.filter(name='Прорабы').exists():
+        return Project.objects.filter(foreman=user)
+    if user.groups.filter(name='Монтажники').exists():
+        return Project.objects.filter(installers=user)
+    if user.groups.filter(name='Заказчики').exists():
+        return Project.objects.filter(customer=user)
+    if user.groups.filter(name='Снабженцы').exists():
+        return Project.objects.filter(supplier=user)
+    return Project.objects.none()
+
+
+def _can_add_log(user):
+    return user.is_superuser or user.groups.filter(
+        name__in=['Прорабы', 'Монтажники', 'Снабженцы']
+    ).exists()
 
 
 @login_required
 def dashboard(request):
-    if request.user.is_superuser:
-        projects = Project.objects.all()
-    elif request.user.groups.filter(name='Прорабы').exists():
-        projects = Project.objects.filter(foreman=request.user)
-    elif request.user.groups.filter(name='Монтажники').exists():
-        projects = Project.objects.filter(installers=request.user)
-    elif request.user.groups.filter(name='Заказчики').exists():
-        projects = Project.objects.filter(customer=request.user)
-    elif request.user.groups.filter(name='Снабженцы').exists():
-        projects = Project.objects.filter(supplier=request.user)
-    else:
-        projects = Project.objects.none()
+    projects = _get_user_projects(request.user)
 
     if projects.exists():
         projects = projects.annotate(
@@ -37,40 +50,56 @@ def dashboard(request):
 
 @login_required
 def project_detail(request, pk):
-    project = get_object_or_404(Project, pk=pk)
+    project = get_object_or_404(_get_user_projects(request.user), pk=pk)
     logs = project.logs.prefetch_related('photos', 'materials__material').order_by('-created_at')
-    return render(request, 'tracker/project_detail.html', {'project': project, 'logs': logs})
+    return render(request, 'tracker/project_detail.html', {
+        'project': project,
+        'logs': logs,
+        'can_add_log': _can_add_log(request.user),
+    })
 
 
 @login_required
 def add_log(request, pk):
-    project = get_object_or_404(Project, pk=pk)
+    project = get_object_or_404(_get_user_projects(request.user), pk=pk)
+
+    if not _can_add_log(request.user):
+        raise PermissionDenied
+
+    photo_errors = []
 
     if request.method == 'POST':
         form = WorkLogForm(request.POST, request.FILES, user=request.user)
         formset = MaterialFormSet(request.POST)
 
-        if form.is_valid() and formset.is_valid():
-            log = form.save(commit=False)
-            log.project = project
-            log.user = request.user
-            log.save()
+        processed_photos = []
+        for uploaded_file in request.FILES.getlist('images'):
+            try:
+                processed_photos.append(process_uploaded_image(uploaded_file))
+            except ValueError as exc:
+                photo_errors.append(str(exc))
 
-            photo_objects = [WorkLogPhoto(log=log, image=file) for file in request.FILES.getlist('images')]
-            if photo_objects:
-                WorkLogPhoto.objects.bulk_create(photo_objects)
+        if form.is_valid() and formset.is_valid() and not photo_errors:
+            with transaction.atomic():
+                log = form.save(commit=False)
+                log.project = project
+                log.user = request.user
+                log.save()
 
-            formset.instance = log
-            formset.save()
+                for photo in processed_photos:
+                    WorkLogPhoto.objects.create(log=log, image=photo)
+
+                formset.instance = log
+                formset.save()
 
             return redirect('project_detail', pk=project.pk)
-        else:
-            print("=== ОШИБКА СОХРАНЕНИЯ ===")
-            print("Ошибки основной формы:", form.errors)
-            print("Ошибки формсета материалов:", formset.errors)
-            print("=========================")
     else:
         form = WorkLogForm(user=request.user)
         formset = MaterialFormSet()
 
-    return render(request, 'tracker/add_log.html', {'form': form, 'formset': formset, 'project': project})
+    return render(request, 'tracker/add_log.html', {
+        'form': form,
+        'formset': formset,
+        'project': project,
+        'photo_errors': photo_errors,
+    })

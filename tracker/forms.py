@@ -1,18 +1,39 @@
+from decimal import Decimal
 from django import forms
+from django.core.exceptions import ValidationError
 from django.forms import inlineformset_factory
 from django.utils import timezone
 from .models import WorkLog, WorkLogMaterial
 
+
+class WorkLogMaterialForm(forms.ModelForm):
+    class Meta:
+        model = WorkLogMaterial
+        fields = ['material', 'quantity']
+        widgets = {
+            'material': forms.Select(attrs={'class': 'form-select form-select-sm'}),
+            'quantity': forms.NumberInput(attrs={
+                'class': 'form-control form-control-sm',
+                'placeholder': 'Кол-во',
+                'min': '0.01',
+                'step': '0.01',
+            }),
+        }
+
+    def clean_quantity(self):
+        quantity = self.cleaned_data.get('quantity')
+        if quantity is not None and quantity <= Decimal('0'):
+            raise ValidationError('Количество должно быть больше нуля.')
+        return quantity
+
+
 MaterialFormSet = inlineformset_factory(
     WorkLog,
     WorkLogMaterial,
+    form=WorkLogMaterialForm,
     fields=['material', 'quantity'],
-    extra=3,
+    extra=1,
     can_delete=False,
-    widgets={
-        'material': forms.Select(attrs={'class': 'form-select form-select-sm'}),
-        'quantity': forms.NumberInput(attrs={'class': 'form-control form-control-sm', 'placeholder': 'Кол-во', 'step': '0.01'}),
-    }
 )
 
 

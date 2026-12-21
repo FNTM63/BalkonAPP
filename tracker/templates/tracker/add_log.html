@@ -13,7 +13,6 @@
 </head>
 <body class="app-theme">
 
-
 <nav class="navbar mb-4 shadow-sm bg-brand">
     <div class="container">
         <a href="{% url 'project_detail' project.pk %}" class="navbar-brand mb-0 h1 text-dark fw-bold">← Назад в журнал</a>
@@ -30,29 +29,60 @@
                     <form method="POST" enctype="multipart/form-data">
                         {% csrf_token %}
 
+                        {% if form.non_field_errors %}
+                            <div class="alert alert-danger py-2 small">
+                                {% for err in form.non_field_errors %}
+                                    <div>{{ err }}</div>
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+
                         {% if form.action_type.is_hidden %}
                             {{ form.action_type }}
                         {% else %}
                             <div class="mb-3">
                                 <label class="form-label"><strong>Тип работ:</strong></label>
                                 {{ form.action_type }}
+                                {% for err in form.action_type.errors %}
+                                    <div class="text-danger small mt-1">{{ err }}</div>
+                                {% endfor %}
                             </div>
                         {% endif %}
 
                         <div class="mb-3">
                             <label class="form-label"><strong>Описание:</strong></label>
                             {{ form.description }}
+                            {% for err in form.description.errors %}
+                                <div class="text-danger small mt-1">{{ err }}</div>
+                            {% endfor %}
                         </div>
 
                         <div class="mb-3">
                             <label class="form-label"><strong>Прикрепить фото (можно несколько):</strong></label>
-                            <input type="file" name="images" class="form-control" multiple>
+                            <input
+                                type="file"
+                                name="images"
+                                class="form-control{% if photo_errors %} is-invalid{% endif %}"
+                                accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                                multiple
+                            >
+                            <small class="text-muted d-block mt-1">Поддерживаются JPG, JPEG, PNG и WEBP (до 10 МБ на файл).</small>
+                            {% if photo_errors %}
+                                <div class="alert alert-danger py-2 mt-2 mb-0 small">
+                                    {% for err in photo_errors %}
+                                        <div>{{ err }}</div>
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
                         </div>
 
                         <div class="mb-3 p-3 bg-warning bg-opacity-10 border border-warning rounded d-none">
                             <label class="form-label text-dark"><strong>Дата и время записи (задним числом):</strong></label>
                             {{ form.created_at }}
                             <small class="text-muted d-block mt-1">Временно: для корректного заполнения истории отчетов.</small>
+                            {% for err in form.created_at.errors %}
+                                <div class="text-danger small mt-1">{{ err }}</div>
+                            {% endfor %}
                         </div>
 
                         <div class="mb-4 p-3 border rounded bg-white shadow-sm">
@@ -60,17 +90,61 @@
 
                             {{ formset.management_form }}
 
-                            {% for m_form in formset %}
-                                <div class="row mb-2">
-                                    <div class="col-8">
-                                        {{ m_form.material }}
+                            {% if formset.non_form_errors %}
+                                <div class="alert alert-danger py-2 small">
+                                    {% for err in formset.non_form_errors %}
+                                        <div>{{ err }}</div>
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
+
+                            <div id="material-rows">
+                                {% for m_form in formset %}
+                                    <div class="material-row mb-2">
+                                        {% for hidden in m_form.hidden_fields %}
+                                            {{ hidden }}
+                                        {% endfor %}
+                                        <div class="d-flex gap-2 align-items-center">
+                                            <div class="flex-grow-1">
+                                                {{ m_form.material }}
+                                            </div>
+                                            <div style="width: 115px; flex-shrink: 0;">
+                                                {{ m_form.quantity }}
+                                            </div>
+                                            <button type="button" class="btn btn-outline-danger btn-sm remove-material-btn" title="Убрать строку" aria-label="Убрать строку">&times;</button>
+                                        </div>
+                                        {% for err in m_form.non_field_errors %}
+                                            <div class="text-danger small mt-1">{{ err }}</div>
+                                        {% endfor %}
+                                        {% for err in m_form.material.errors %}
+                                            <div class="text-danger small mt-1">{{ err }}</div>
+                                        {% endfor %}
+                                        {% for err in m_form.quantity.errors %}
+                                            <div class="text-danger small mt-1">{{ err }}</div>
+                                        {% endfor %}
                                     </div>
-                                    <div class="col-4">
-                                        {{ m_form.quantity }}
+                                {% endfor %}
+                            </div>
+
+                            <button type="button" class="btn btn-outline-dark btn-sm mt-1" id="add-material-btn">+ Добавить материал</button>
+                            <small class="text-muted d-block mt-2">Оставьте пустые поля, если материалы не использовались.</small>
+
+                            <template id="empty-material-form">
+                                <div class="material-row mb-2">
+                                    {% for hidden in formset.empty_form.hidden_fields %}
+                                        {{ hidden }}
+                                    {% endfor %}
+                                    <div class="d-flex gap-2 align-items-center">
+                                        <div class="flex-grow-1">
+                                            {{ formset.empty_form.material }}
+                                        </div>
+                                        <div style="width: 115px; flex-shrink: 0;">
+                                            {{ formset.empty_form.quantity }}
+                                        </div>
+                                        <button type="button" class="btn btn-outline-danger btn-sm remove-material-btn" title="Убрать строку" aria-label="Убрать строку">&times;</button>
                                     </div>
                                 </div>
-                            {% endfor %}
-                            <small class="text-muted d-block mt-2">Оставьте пустые поля, если материалы не использовались.</small>
+                            </template>
                         </div>
 
                         <button type="submit" class="btn btn-dark w-100 mt-2 fw-bold">Сохранить запись</button>
@@ -81,6 +155,63 @@
         </div>
     </div>
 </div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const prefix = '{{ formset.prefix|escapejs }}';
+        const container = document.getElementById('material-rows');
+        const addBtn = document.getElementById('add-material-btn');
+        const template = document.getElementById('empty-material-form');
+        const totalFormsInput = document.getElementById(`id_${prefix}-TOTAL_FORMS`);
+        const indexRegex = new RegExp(`(${prefix}-)(\\d+)(-)`, 'g');
+
+        const reindexRows = () => {
+            const rows = container.querySelectorAll('.material-row');
+            rows.forEach((row, idx) => {
+                row.querySelectorAll('[name], [id], [for]').forEach((el) => {
+                    if (el.name) el.name = el.name.replace(indexRegex, `$1${idx}$3`);
+                    if (el.id) el.id = el.id.replace(indexRegex, `$1${idx}$3`);
+                    const htmlFor = el.getAttribute('for');
+                    if (htmlFor) el.setAttribute('for', htmlFor.replace(indexRegex, `$1${idx}$3`));
+                });
+            });
+            totalFormsInput.value = rows.length;
+        };
+
+        if (addBtn && container && template && totalFormsInput) {
+            addBtn.addEventListener('click', () => {
+                const nextIndex = container.querySelectorAll('.material-row').length;
+                const rowHtml = template.innerHTML.replace(/__prefix__/g, nextIndex);
+                container.insertAdjacentHTML('beforeend', rowHtml);
+                totalFormsInput.value = nextIndex + 1;
+            });
+
+            container.addEventListener('click', (e) => {
+                const removeBtn = e.target.closest('.remove-material-btn');
+                if (!removeBtn) return;
+
+                const row = removeBtn.closest('.material-row');
+                const rows = container.querySelectorAll('.material-row');
+
+                if (rows.length > 1) {
+                    row.remove();
+                    reindexRows();
+                } else {
+                    row.querySelectorAll('select, input[type="number"]').forEach((field) => {
+                        field.value = '';
+                    });
+                    row.querySelectorAll('.text-danger').forEach((msg) => msg.remove());
+                }
+            });
+
+            container.addEventListener('keydown', (e) => {
+                if (e.target.type === 'number' && ['-', '+', 'e', 'E'].includes(e.key)) {
+                    e.preventDefault();
+                }
+            });
+        }
+    });
+</script>
 
 </body>
 </html>
