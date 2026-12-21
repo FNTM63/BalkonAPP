@@ -36,6 +36,14 @@ MaterialFormSet = inlineformset_factory(
     can_delete=False,
 )
 
+EditMaterialFormSet = inlineformset_factory(
+    WorkLog,
+    WorkLogMaterial,
+    form=WorkLogMaterialForm,
+    fields=['material', 'quantity'],
+    extra=0,
+    can_delete=True,
+)
 
 class WorkLogForm(forms.ModelForm):
     class Meta:

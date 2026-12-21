@@ -4,18 +4,19 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Добавить отчет | BalkonAPP</title>
+    <title>{% if is_edit %}Редактировать запись{% else %}Добавить отчет{% endif %} | BalkonAPP</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'tracker/css/theme.css' %}">
     <style>
         .bg-brand { background-color: #fcc300; }
+        .delete-photo-check:checked ~ img { opacity: 0.35; filter: grayscale(100%); }
     </style>
 </head>
 <body class="app-theme">
 
 <nav class="navbar mb-4 shadow-sm bg-brand">
     <div class="container">
-        <a href="{% url 'project_detail' project.pk %}" class="navbar-brand mb-0 h1 text-dark fw-bold">← Назад в журнал</a>
+        <a href="{% url 'project_detail' project.pk %}{% if is_edit and editing_log %}#log-{{ editing_log.pk }}{% endif %}" class="navbar-brand mb-0 h1 text-dark fw-bold">← Назад в журнал</a>
     </div>
 </nav>
 
@@ -24,7 +25,9 @@
         <div class="col-md-8">
             <div class="card shadow-sm border-0 mb-5">
                 <div class="card-body">
-                    <h4 class="card-title mb-4 fw-bold">Новая запись: {{ project.address }}</h4>
+                    <h4 class="card-title mb-4 fw-bold">
+                        {% if is_edit %}Редактировать запись{% else %}Новая запись{% endif %}: {{ project.address }}
+                    </h4>
 
                     <form method="POST" enctype="multipart/form-data">
                         {% csrf_token %}
@@ -57,8 +60,25 @@
                             {% endfor %}
                         </div>
 
+                        {% if is_edit and existing_photos %}
+                            <div class="mb-3">
+                                <label class="form-label"><strong>Текущие фото (нажмите, чтобы отметить на удаление):</strong></label>
+                                <div class="d-flex flex-wrap gap-2">
+                                    {% for photo in existing_photos %}
+                                        <label class="d-inline-flex flex-column align-items-center gap-1 existing-photo-label" style="cursor: pointer;">
+                                            <input type="checkbox" name="delete_photo_ids" value="{{ photo.pk }}" class="form-check-input delete-photo-check d-none">
+                                            <img src="{{ photo.image.url }}" alt="Фото" class="rounded border" style="width: 100px; height: 100px; object-fit: cover;">
+                                            <span class="small text-danger delete-photo-text">Удалить</span>
+                                        </label>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                        {% endif %}
+
                         <div class="mb-3">
-                            <label class="form-label"><strong>Прикрепить фото (можно несколько):</strong></label>
+                            <label class="form-label">
+                                <strong>{% if is_edit %}Добавить ещё фото (можно несколько):{% else %}Прикрепить фото (можно несколько):{% endif %}</strong>
+                            </label>
                             <input
                                 type="file"
                                 name="images"
@@ -100,10 +120,16 @@
 
                             <div id="material-rows">
                                 {% for m_form in formset %}
-                                    <div class="material-row mb-2">
+                                    <div
+                                        class="material-row mb-2{% if m_form.DELETE.value %} d-none{% endif %}"
+                                        data-saved="{% if m_form.instance.pk %}1{% else %}0{% endif %}"
+                                    >
                                         {% for hidden in m_form.hidden_fields %}
                                             {{ hidden }}
                                         {% endfor %}
+                                        {% if formset.can_delete %}
+                                            <span class="d-none">{{ m_form.DELETE }}</span>
+                                        {% endif %}
                                         <div class="d-flex gap-2 align-items-center">
                                             <div class="flex-grow-1">
                                                 {{ m_form.material }}
@@ -129,10 +155,13 @@
                             <button type="button" class="btn btn-outline-dark btn-sm mt-1" id="add-material-btn">+ Добавить материал</button>
 
                             <template id="empty-material-form">
-                                <div class="material-row mb-2">
+                                <div class="material-row mb-2" data-saved="0">
                                     {% for hidden in formset.empty_form.hidden_fields %}
                                         {{ hidden }}
                                     {% endfor %}
+                                    {% if formset.can_delete %}
+                                        <span class="d-none">{{ formset.empty_form.DELETE }}</span>
+                                    {% endif %}
                                     <div class="d-flex gap-2 align-items-center">
                                         <div class="flex-grow-1">
                                             {{ formset.empty_form.material }}
@@ -146,7 +175,9 @@
                             </template>
                         </div>
 
-                        <button type="submit" class="btn btn-dark w-100 mt-2 fw-bold">Сохранить запись</button>
+                        <button type="submit" class="btn btn-dark w-100 mt-2 fw-bold">
+                            {% if is_edit %}Сохранить изменения{% else %}Сохранить запись{% endif %}
+                        </button>
                     </form>
 
                 </div>
@@ -157,6 +188,17 @@
 
 <script>
     document.addEventListener('DOMContentLoaded', () => {
+        document.querySelectorAll('.existing-photo-label').forEach((label) => {
+            const checkbox = label.querySelector('.delete-photo-check');
+            const text = label.querySelector('.delete-photo-text');
+            if (!checkbox || !text) return;
+            checkbox.addEventListener('change', () => {
+                text.textContent = checkbox.checked ? 'Удалится' : 'Удалить';
+                text.classList.toggle('fw-bold', checkbox.checked);
+            });
+        });
+
+        const isEdit = '{{ is_edit|yesno:"true,false" }}' === 'true';
         const prefix = '{{ formset.prefix|escapejs }}';
         const container = document.getElementById('material-rows');
         const addBtn = document.getElementById('add-material-btn');
@@ -190,16 +232,30 @@
                 if (!removeBtn) return;
 
                 const row = removeBtn.closest('.material-row');
-                const rows = container.querySelectorAll('.material-row');
+                if (row.dataset.saved === '1') {
+                    const deleteCheckbox = row.querySelector('input[name$="-DELETE"]');
+                    if (deleteCheckbox) {
+                        deleteCheckbox.checked = true;
+                        row.classList.add('d-none');
+                        row.querySelectorAll('input[type="number"]').forEach((field) => {
+                            field.removeAttribute('min');
+                            field.removeAttribute('step');
+                            field.removeAttribute('required');
+                            if (!field.checkValidity()) field.value = '';
+                        });
+                    }
+                    return;
+                }
 
-                if (rows.length > 1) {
-                    row.remove();
-                    reindexRows();
-                } else {
+                const visibleUnsaved = container.querySelectorAll('.material-row:not(.d-none)');
+                if (!isEdit && visibleUnsaved.length <= 1) {
                     row.querySelectorAll('select, input[type="number"]').forEach((field) => {
                         field.value = '';
                     });
                     row.querySelectorAll('.text-danger').forEach((msg) => msg.remove());
+                } else {
+                    row.remove();
+                    reindexRows();
                 }
             });
 

@@ -9,7 +9,24 @@
     <link rel="stylesheet" href="{% static 'tracker/css/theme.css' %}">
     <style>
         .bg-brand { background-color: #fcc300; }
-        .log-photo { width: 140px; height: 140px; object-fit: cover; }
+        .log-photo { width: 140px; height: 140px; object-fit: cover; cursor: zoom-in; }
+        .review-photo-thumb { width: 96px; height: 96px; object-fit: cover; cursor: zoom-in; }
+        .delete-photo-check:checked ~ img { opacity: 0.35; filter: grayscale(100%); }
+        .lightbox-img { max-height: 75vh; max-width: 100%; object-fit: contain; user-select: none; }
+        .lightbox-nav-btn {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            z-index: 5;
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            line-height: 1;
+        }
     </style>
 </head>
 <body class="app-theme">
@@ -43,7 +60,32 @@
         </div>
     </div>
 
-    <h5 class="fw-bold mb-3">Журнал работ</h5>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h5 class="fw-bold mb-0">Журнал работ</h5>
+    </div>
+
+    {% if filter_counts.total > 0 %}
+        <div class="bg-white rounded shadow-sm p-2 px-3 mb-3 d-flex flex-wrap gap-2 align-items-center">
+            <a href="{% url 'project_detail' project.pk %}" class="btn btn-sm {% if active_filter == 'all' %}btn-dark fw-bold{% else %}btn-outline-dark{% endif %}">
+                Все ({{ filter_counts.total }})
+            </a>
+            <a href="?filter=installation" class="btn btn-sm {% if active_filter == 'installation' %}btn-dark fw-bold{% else %}btn-outline-dark{% endif %}">
+                Монтаж ({{ filter_counts.installation }})
+            </a>
+            <a href="?filter=delivery" class="btn btn-sm {% if active_filter == 'delivery' %}btn-dark fw-bold{% else %}btn-outline-dark{% endif %}">
+                Доставки ({{ filter_counts.delivery }})
+            </a>
+            <a href="?filter=pending" class="btn btn-sm {% if active_filter == 'pending' %}btn-secondary fw-bold{% else %}btn-outline-secondary{% endif %}">
+                На проверке ({{ filter_counts.pending }})
+            </a>
+            <a href="?filter=accepted" class="btn btn-sm {% if active_filter == 'accepted' %}btn-success fw-bold{% else %}btn-outline-success{% endif %}">
+                Сдано ({{ filter_counts.accepted }})
+            </a>
+            <a href="?filter=rejected" class="btn btn-sm {% if active_filter == 'rejected' %}btn-danger fw-bold{% else %}btn-outline-danger{% endif %}">
+                Не сдано ({{ filter_counts.rejected }})
+            </a>
+        </div>
+    {% endif %}
 
     {% if logs %}
         {% for log in logs %}
@@ -71,7 +113,12 @@
                     {% if log.photos.all %}
                         <div class="d-flex flex-wrap gap-2 mb-3">
                             {% for photo in log.photos.all %}
-                                <a href="{{ photo.image.url }}" target="_blank">
+                                <a
+                                    href="{{ photo.image.url }}"
+                                    class="lightbox-trigger"
+                                    data-gallery="log-{{ log.pk }}"
+                                    data-caption="{{ log.get_action_type_display }} · {{ log.created_at|date:'d.m.Y H:i' }}"
+                                >
                                     <img src="{{ photo.image.url }}" alt="Фото отчета" class="rounded border log-photo">
                                 </a>
                             {% endfor %}
@@ -89,11 +136,25 @@
                         </div>
                     {% endif %}
 
-                    {% if log.review_note or log.reviewed_by %}
+                    {% if log.review_note or log.reviewed_by or log.review_photos.all %}
                         <div class="rounded p-2 px-3 mb-2 border-start border-3 {% if log.review_status == 'accepted' %}bg-success bg-opacity-10 border-success{% elif log.review_status == 'rejected' %}bg-danger bg-opacity-10 border-danger{% else %}bg-light border-secondary{% endif %}">
                             {% if log.review_note %}
                                 <small class="fw-bold d-block mb-1">Примечание прораба:</small>
-                                <div class="small mb-1">{{ log.review_note|linebreaksbr }}</div>
+                                <div class="small mb-2">{{ log.review_note|linebreaksbr }}</div>
+                            {% endif %}
+                            {% if log.review_photos.all %}
+                                <div class="d-flex flex-wrap gap-2 mb-2">
+                                    {% for rp in log.review_photos.all %}
+                                        <a
+                                            href="{{ rp.image.url }}"
+                                            class="lightbox-trigger"
+                                            data-gallery="review-{{ log.pk }}"
+                                            data-caption="Проверка прораба · {{ log.created_at|date:'d.m.Y H:i' }}"
+                                        >
+                                            <img src="{{ rp.image.url }}" alt="Фото проверки" class="rounded border review-photo-thumb">
+                                        </a>
+                                    {% endfor %}
+                                </div>
                             {% endif %}
                             {% if log.reviewed_by %}
                                 <small class="text-muted">
@@ -103,32 +164,50 @@
                         </div>
                     {% endif %}
 
-                    {% if can_review_log %}
-                        <div class="d-flex justify-content-end mt-2">
-                            <button
-                                type="button"
-                                class="btn btn-outline-dark btn-sm review-log-btn"
-                                data-bs-toggle="modal"
-                                data-bs-target="#reviewModal"
-                                data-action="{% url 'review_log' project.pk log.pk %}"
-                                data-title="{{ log.get_action_type_display }} · {{ log.created_at|date:'d.m.Y H:i' }}"
-                                data-status="{{ log.review_status }}"
-                                data-note="{{ log.review_note }}"
-                            >
-                                {% if log.review_status != 'pending' or log.review_note %}
-                                    Изменить проверку
-                                {% else %}
-                                    Проверить этап
-                                {% endif %}
-                            </button>
+                    {% if log.can_edit or can_review_log %}
+                        <div class="d-flex flex-wrap justify-content-end gap-2 mt-2 log-actions">
+                            {% if log.can_edit %}
+                                <a href="{% url 'edit_log' project.pk log.pk %}" class="btn btn-outline-secondary btn-sm">
+                                    Редактировать
+                                </a>
+                            {% endif %}
+
+                            {% if can_review_log %}
+                                <div class="d-none review-photos-payload">
+                                    {% for rp in log.review_photos.all %}
+                                        <span data-id="{{ rp.pk }}" data-url="{{ rp.image.url }}"></span>
+                                    {% endfor %}
+                                </div>
+                                <button
+                                    type="button"
+                                    class="btn btn-outline-dark btn-sm review-log-btn"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#reviewModal"
+                                    data-action="{% url 'review_log' project.pk log.pk %}"
+                                    data-title="{{ log.get_action_type_display }} · {{ log.created_at|date:'d.m.Y H:i' }}"
+                                    data-status="{{ log.review_status }}"
+                                    data-note="{{ log.review_note }}"
+                                >
+                                    {% if log.review_status != 'pending' or log.review_note or log.review_photos.all %}
+                                        Изменить проверку
+                                    {% else %}
+                                        Проверить этап
+                                    {% endif %}
+                                </button>
+                            {% endif %}
                         </div>
                     {% endif %}
                 </div>
             </div>
         {% endfor %}
     {% else %}
-        <div class="alert alert-secondary border-0 shadow-sm">
-            Записей в журнале пока нет.{% if can_add_log %} Нажмите «+ Добавить запись», чтобы внести первый отчет.{% endif %}
+        <div class="alert alert-secondary border-0 shadow-sm d-flex flex-wrap justify-content-between align-items-center gap-2">
+            {% if filter_counts.total > 0 %}
+                <span>По выбранному фильтру записей нет.</span>
+                <a href="{% url 'project_detail' project.pk %}" class="btn btn-dark btn-sm">Сбросить фильтр</a>
+            {% else %}
+                <span>Записей в журнале пока нет.{% if can_add_log %} Нажмите «+ Добавить запись», чтобы внести первый отчет.{% endif %}</span>
+            {% endif %}
         </div>
     {% endif %}
 </div>
@@ -137,7 +216,7 @@
     <div class="modal fade" id="reviewModal" tabindex="-1" aria-labelledby="reviewModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content border-0 shadow">
-                <form method="POST" id="reviewForm" action="">
+                <form method="POST" id="reviewForm" action="" enctype="multipart/form-data">
                     {% csrf_token %}
                     <div class="modal-header bg-brand">
                         <div>
@@ -161,15 +240,33 @@
                             </div>
                         </div>
 
-                        <div class="mb-1">
+                        <div class="mb-3">
                             <label class="form-label fw-bold" for="reviewNoteInput">Примечание:</label>
                             <textarea
                                 class="form-control"
                                 name="review_note"
                                 id="reviewNoteInput"
-                                rows="4"
+                                rows="3"
                                 placeholder="Опишите замечания или комментарий к приёмке этапа..."
                             ></textarea>
+                        </div>
+
+                        <div class="mb-3 d-none" id="existingReviewPhotosBlock">
+                            <label class="form-label fw-bold small d-block mb-1">Текущие фото проверки (отметьте, чтобы удалить):</label>
+                            <div class="d-flex flex-wrap gap-2" id="existingReviewPhotosList"></div>
+                        </div>
+
+                        <div class="mb-1">
+                            <label class="form-label fw-bold" for="reviewImagesInput">Прикрепить фото (дефект / приёмка):</label>
+                            <input
+                                type="file"
+                                name="review_images"
+                                id="reviewImagesInput"
+                                class="form-control form-control-sm"
+                                accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                                multiple
+                            >
+                            <small class="text-muted d-block mt-1">До {{ max_review_photos }} фото на запись (JPG, JPEG, PNG, WEBP, до 10 МБ на файл).</small>
                         </div>
                     </div>
                     <div class="modal-footer">
@@ -182,32 +279,159 @@
     </div>
 {% endif %}
 
+<div class="modal fade" id="photoLightboxModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-xl">
+        <div class="modal-content bg-dark text-white border-0 shadow-lg">
+            <div class="modal-header border-secondary py-2 px-3">
+                <div class="small">
+                    <span class="fw-bold me-2" id="lightboxCounter"></span>
+                    <span class="text-white-50" id="lightboxCaption"></span>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <a href="#" target="_blank" rel="noopener noreferrer" id="lightboxOpenOriginal" class="btn btn-outline-light btn-sm py-0 px-2">Оригинал</a>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+                </div>
+            </div>
+            <div class="modal-body position-relative d-flex align-items-center justify-content-center p-2" id="lightboxTouchArea" style="min-height: 45vh;">
+                <button type="button" class="btn btn-dark bg-opacity-75 border-secondary text-white lightbox-nav-btn start-0 ms-2" id="lightboxPrevBtn" aria-label="Предыдущее фото">&#8249;</button>
+                <img src="" alt="Просмотр фото" class="lightbox-img rounded" id="lightboxImg">
+                <button type="button" class="btn btn-dark bg-opacity-75 border-secondary text-white lightbox-nav-btn end-0 me-2" id="lightboxNextBtn" aria-label="Следующее фото">&#8250;</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-{% if can_review_log %}
 <script>
     document.addEventListener('DOMContentLoaded', () => {
         const reviewModal = document.getElementById('reviewModal');
-        if (!reviewModal) return;
+        if (reviewModal) {
+            const reviewForm = document.getElementById('reviewForm');
+            const subtitleEl = document.getElementById('reviewLogSubtitle');
+            const noteInput = document.getElementById('reviewNoteInput');
+            const fileInput = document.getElementById('reviewImagesInput');
+            const existingBlock = document.getElementById('existingReviewPhotosBlock');
+            const existingList = document.getElementById('existingReviewPhotosList');
 
-        const reviewForm = document.getElementById('reviewForm');
-        const subtitleEl = document.getElementById('reviewLogSubtitle');
-        const noteInput = document.getElementById('reviewNoteInput');
+            reviewModal.addEventListener('show.bs.modal', (event) => {
+                const btn = event.relatedTarget;
+                if (!btn) return;
 
-        reviewModal.addEventListener('show.bs.modal', (event) => {
-            const btn = event.relatedTarget;
-            if (!btn) return;
+                reviewForm.action = btn.dataset.action || '';
+                subtitleEl.textContent = btn.dataset.title || '';
+                noteInput.value = btn.dataset.note || '';
+                fileInput.value = '';
 
-            reviewForm.action = btn.dataset.action || '';
-            subtitleEl.textContent = btn.dataset.title || '';
-            noteInput.value = btn.dataset.note || '';
+                const status = btn.dataset.status || 'pending';
+                const radio = reviewModal.querySelector(`input[name="review_status"][value="${status}"]`);
+                if (radio) radio.checked = true;
 
-            const status = btn.dataset.status || 'pending';
-            const radio = reviewModal.querySelector(`input[name="review_status"][value="${status}"]`);
-            if (radio) radio.checked = true;
-        });
+                existingList.innerHTML = '';
+                const payloadItems = btn.closest('.log-actions')?.querySelectorAll('.review-photos-payload span') || [];
+                if (payloadItems.length > 0) {
+                    existingBlock.classList.remove('d-none');
+                    payloadItems.forEach((item) => {
+                        const label = document.createElement('label');
+                        label.className = 'd-inline-flex flex-column align-items-center gap-1';
+                        label.style.cursor = 'pointer';
+
+                        const checkbox = document.createElement('input');
+                        checkbox.type = 'checkbox';
+                        checkbox.name = 'delete_review_photo_ids';
+                        checkbox.value = item.dataset.id;
+                        checkbox.className = 'form-check-input delete-photo-check d-none';
+
+                        const img = document.createElement('img');
+                        img.src = item.dataset.url;
+                        img.alt = 'Фото проверки';
+                        img.className = 'rounded border';
+                        img.style.width = '76px';
+                        img.style.height = '76px';
+                        img.style.objectFit = 'cover';
+
+                        const text = document.createElement('span');
+                        text.className = 'small text-danger';
+                        text.textContent = 'Удалить';
+
+                        checkbox.addEventListener('change', () => {
+                            text.textContent = checkbox.checked ? 'Удалится' : 'Удалить';
+                            text.classList.toggle('fw-bold', checkbox.checked);
+                        });
+
+                        label.append(checkbox, img, text);
+                        existingList.appendChild(label);
+                    });
+                } else {
+                    existingBlock.classList.add('d-none');
+                }
+            });
+        }
+
+        const lightboxEl = document.getElementById('photoLightboxModal');
+        if (lightboxEl) {
+            const lightboxModal = bootstrap.Modal.getOrCreateInstance(lightboxEl);
+            const imgEl = document.getElementById('lightboxImg');
+            const counterEl = document.getElementById('lightboxCounter');
+            const captionEl = document.getElementById('lightboxCaption');
+            const originalEl = document.getElementById('lightboxOpenOriginal');
+            const prevBtn = document.getElementById('lightboxPrevBtn');
+            const nextBtn = document.getElementById('lightboxNextBtn');
+            const touchArea = document.getElementById('lightboxTouchArea');
+
+            let galleryItems = [];
+            let currentIndex = 0;
+
+            const showItem = (index) => {
+                if (!galleryItems.length) return;
+                currentIndex = (index + galleryItems.length) % galleryItems.length;
+                const item = galleryItems[currentIndex];
+                imgEl.src = item.href;
+                originalEl.href = item.href;
+                captionEl.textContent = item.dataset.caption || '';
+                counterEl.textContent = `${currentIndex + 1} / ${galleryItems.length}`;
+                const single = galleryItems.length <= 1;
+                prevBtn.classList.toggle('d-none', single);
+                nextBtn.classList.toggle('d-none', single);
+            };
+
+            document.addEventListener('click', (e) => {
+                const trigger = e.target.closest('.lightbox-trigger');
+                if (!trigger) return;
+                e.preventDefault();
+
+                const galleryName = trigger.dataset.gallery;
+                galleryItems = galleryName
+                    ? Array.from(document.querySelectorAll(`.lightbox-trigger[data-gallery="${galleryName}"]`))
+                    : [trigger];
+                const clickedIdx = Math.max(0, galleryItems.indexOf(trigger));
+                showItem(clickedIdx);
+                lightboxModal.show();
+            });
+
+            prevBtn.addEventListener('click', () => showItem(currentIndex - 1));
+            nextBtn.addEventListener('click', () => showItem(currentIndex + 1));
+
+            document.addEventListener('keydown', (e) => {
+                if (!lightboxEl.classList.contains('show') || galleryItems.length <= 1) return;
+                if (e.key === 'ArrowLeft') showItem(currentIndex - 1);
+                if (e.key === 'ArrowRight') showItem(currentIndex + 1);
+            });
+
+            let startX = null;
+            touchArea.addEventListener('touchstart', (e) => {
+                startX = e.changedTouches[0].clientX;
+            }, { passive: true });
+            touchArea.addEventListener('touchend', (e) => {
+                if (startX === null || galleryItems.length <= 1) return;
+                const diff = e.changedTouches[0].clientX - startX;
+                if (Math.abs(diff) > 45) {
+                    showItem(diff > 0 ? currentIndex - 1 : currentIndex + 1);
+                }
+                startX = null;
+            }, { passive: true });
+        }
     });
 </script>
-{% endif %}
 
 </body>
 </html>

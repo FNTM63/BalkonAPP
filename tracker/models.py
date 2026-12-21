@@ -113,3 +113,24 @@ class WorkLogMaterial(models.Model):
     class Meta:
         verbose_name = 'Использованный материал'
         verbose_name_plural = 'Использованные материалы'
+
+class WorkLogReviewPhoto(models.Model):
+    log = models.ForeignKey(
+        WorkLog,
+        on_delete=models.CASCADE,
+        related_name='review_photos',
+        verbose_name='Запись',
+    )
+    image = models.ImageField(
+        'Фотография проверки',
+        upload_to='review_photos/',
+        validators=[
+            FileExtensionValidator(allowed_extensions=['jpg', 'jpeg', 'png', 'webp'])
+        ],
+    )
+    uploaded_at = models.DateTimeField('Дата загрузки', default=timezone.now)
+
+    class Meta:
+        verbose_name = 'Фото проверки'
+        verbose_name_plural = 'Фото проверки'
+        ordering = ['uploaded_at', 'pk']
